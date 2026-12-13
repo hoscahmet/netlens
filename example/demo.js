@@ -1,9 +1,9 @@
 // Fake API + traffic generator. Run `npx netlens` in one terminal, `npm run demo` in another.
 import http from 'node:http';
-import { connect } from '../src/client.js';
+import { connect, setScreen } from '../src/client.js';
 
 globalThis.WebSocket ??= (await import('ws')).WebSocket; // Node < 22 has no global WebSocket
-connect({ name: 'demo app' });
+connect({ name: 'demo app', port: Number(process.env.NETLENS_PORT) || undefined });
 
 const api = http.createServer((req, res) => {
   const wait = req.url.startsWith('/reports') ? 1200 + Math.random() * 2500 : 30 + Math.random() * 250;
@@ -28,7 +28,9 @@ const scenes = [
   () => fetch(base + '/cart', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer demo' }, body: JSON.stringify({ itemId: 2, qty: 1 }) }),
   () => fetch('http://127.0.0.1:1/offline').catch(() => {}), // network error
 ];
+const screens = ['home', 'wallet', 'business/[id]', 'profile'];
 for (;;) {
+  setScreen(screens[Math.floor(Math.random() * screens.length)]);
   scenes[Math.floor(Math.random() * scenes.length)]();
   await sleep(400 + Math.random() * 1200);
 }

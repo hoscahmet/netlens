@@ -24,7 +24,7 @@ export function parseUrl(url) {
 export const pattern = (path) => path.split('/').map((s) => (ID_SEG.test(s) ? ':id' : s)).join('/');
 
 /**
- * @returns {{ flags: Map<string, string[]>, endpoints: object[], issues: object[], stats: object }}
+ * @returns {{ flags: Map<string, string[]>, endpoints: object[], screens: object[], issues: object[], stats: object }}
  * flags per request id: error | aborted | client-error | server-error | slow | very-slow | duplicate | burst | large | insecure | pending
  */
 export function analyze(requests, rules = RULES) {
@@ -36,6 +36,7 @@ export function analyze(requests, rules = RULES) {
   const endpoints = new Map();
   const issues = [];
   let errors = 0, slow = 0, dups = 0, done = 0, totalMs = 0;
+  const screens = new Map();
 
   for (const r of list) {
     flags.set(r.id, []);
@@ -44,11 +45,12 @@ export function analyze(requests, rules = RULES) {
     r.endpoint = ep;
 
     if (r.duration == null) add(r, 'pending');
+    // intentional (long-poll close, unmount): not a failure, and its duration is how long it was held open, not slowness
+    else if (r.error && /abort|cancel/i.test(r.error)) add(r, 'aborted');
     else {
       done++;
       totalMs += r.duration;
-      if (r.error && /abort|cancel/i.test(r.error)) add(r, 'aborted'); // intentional (long-poll close, unmount), not a failure
-      else if (r.error) add(r, 'error');
+      if (r.error) add(r, 'error');
       else if (r.status >= 500) add(r, 'server-error');
       else if (r.status >= 400) add(r, 'client-error');
       if (r.duration >= rules.verySlowMs) add(r, 'very-slow');
@@ -80,6 +82,18 @@ export function analyze(requests, rules = RULES) {
     e.lastStart = r.start;
     if (r.duration != null) e.durations.push(r.duration);
     endpoints.set(ep, e);
+
+    const sc = r.screen || '(unknown)';
+    const sx = screens.get(sc) || { screen: sc, count: 0, errors: 0, dups: 0, slow: 0, endpoints: {} };
+    sx.count++;
+    sx.endpoints[ep] = (sx.endpoints[ep] || 0) + 1;
+    screens.set(sc, sx);
+  }
+  for (const r of list) {
+    const f = flags.get(r.id), sx = screens.get(r.screen || '(unknown)');
+    if (f.some((x) => x.endsWith('error'))) sx.errors++;
+    if (f.includes('duplicate')) sx.dups++;
+    if (f.some((x) => x.includes('slow'))) sx.slow++;
   }
 
   for (const e of endpoints.values()) {
@@ -106,6 +120,7 @@ export function analyze(requests, rules = RULES) {
     flags,
     issues,
     endpoints: [...endpoints.values()].sort((a, b) => b.count - a.count),
+    screens: [...screens.values()].sort((a, b) => b.count - a.count),
     stats: { total: list.length, errors, slow, dups, avg: done ? Math.round(totalMs / done) : 0, endpoints: endpoints.size },
   };
 }

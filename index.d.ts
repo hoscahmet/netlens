@@ -12,5 +12,7 @@ export interface ConnectOptions {
 }
 /** Starts capturing fetch / XMLHttpRequest. Returns a function that restores the originals. */
 export function connect(options?: ConnectOptions): () => void;
-declare const _default: { connect: typeof connect };
+/** Tags every request started from now on with this screen/route name. Call it on navigation, before the new screen's effects run. */
+export function setScreen(name: string | null | undefined): void;
+declare const _default: { connect: typeof connect; setScreen: typeof setScreen };
 export default _default;

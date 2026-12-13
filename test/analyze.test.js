@@ -43,3 +43,16 @@ test('records without a url are skipped, not a crash', () => {
   const { stats } = analyze([r('a', 0), { id: 'orphan', status: 200, duration: 5 }]);
   assert.equal(stats.total, 1);
 });
+
+test('canceled long-polls are not slow and stay out of the average', () => {
+  const { flags, stats } = analyze([r('a', 0, { error: 'Aborted', status: undefined, duration: 75000 }), r('b', 0, { url: 'https://x/z', duration: 100 })]);
+  assert.deepEqual(flags.get('a'), ['aborted']);
+  assert.equal(stats.slow, 0);
+  assert.equal(stats.avg, 100);
+});
+
+test('groups requests by screen', () => {
+  const { screens } = analyze([r('a', 0, { screen: 'home' }), r('b', 10, { screen: 'home', url: 'https://api.x.com/feed' }), r('c', 5000, { screen: 'wallet' }), r('d', 6000)]);
+  assert.deepEqual(screens.map((s) => [s.screen, s.count]), [['home', 2], ['wallet', 1], ['(unknown)', 1]]);
+  assert.equal(screens[0].endpoints['GET api.x.com/feed'], 1);
+});

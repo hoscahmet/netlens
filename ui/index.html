@@ -15,7 +15,7 @@
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { background: var(--bg); color: var(--text); font: 13px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; display: grid; grid-template-rows: auto auto 1fr; overflow: hidden; }
+  body { background: var(--bg); color: var(--text); font: 13px/1.45 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; display: grid; grid-template-rows: auto auto auto 1fr; overflow: hidden; }
   button { font: inherit; color: inherit; cursor: pointer; }
   ::selection { background: #8b5cf655; }
   ::-webkit-scrollbar { width: 10px; height: 10px; } ::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 10px; border: 2px solid var(--bg); }
@@ -51,6 +51,28 @@
   .chip { background: var(--panel); border: 1px solid var(--line); border-radius: 99px; padding: 4px 10px; font-size: 12px; color: var(--dim); }
   .chip:hover { color: var(--text); } .chip.on { color: var(--text); border-color: var(--accent); background: #8b5cf61f; }
   .chip.ep { color: var(--accent2); border-color: #22d3ee66; font-family: var(--mono); }
+  .hostbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 7px 18px; border-bottom: 1px solid var(--line); font-size: 11px; color: var(--dim); }
+  .hostbar > b { font-weight: 500; text-transform: uppercase; letter-spacing: .07em; margin-right: 4px; }
+  .host { font: 11.5px var(--mono); background: var(--panel); border: 1px solid var(--line2); border-radius: 99px; padding: 3px 10px; color: var(--text); }
+  .host i { font-style: normal; color: var(--dim); margin-left: 6px; }
+  .host.off { color: var(--faint); text-decoration: line-through; border-style: dashed; background: none; }
+  .host.only { margin-left: 4px; color: var(--dim); border: 0; background: none; padding: 3px 4px; }
+  .host.only:hover { color: var(--text); }
+  .jbar { display: flex; gap: 4px; align-items: center; margin-bottom: 10px; font-size: 11px; color: var(--dim); }
+  .jbar button { font: 11px var(--mono); background: var(--panel2); border: 1px solid var(--line2); border-radius: 5px; padding: 2px 8px; color: var(--text); }
+  .jbar button.on { border-color: var(--accent); background: #8b5cf61f; }
+  .jt { font: 12px/1.6 var(--mono); }
+  .jt > :not(summary) { margin-left: 16px; }
+  .jt > summary { list-style: none; cursor: pointer; border-radius: 4px; }
+  .jt > summary::-webkit-details-marker { display: none; }
+  .jt > summary::before { content: "▸"; display: inline-block; width: 14px; margin-left: -14px; color: var(--faint); transition: transform .12s; }
+  .jt[open] > summary::before { transform: rotate(90deg); }
+  .jt > summary:hover { background: var(--panel2); }
+  .jt .jc { color: var(--faint); margin: 0 6px; font-size: 11px; }
+  .jt[open] > summary .jc, .jt[open] > summary .jclose { display: none; }
+  .jroot { padding-left: 14px; }
+  .jl { font: 12px/1.6 var(--mono); word-break: break-word; }
+  .jl .k, .jt .k { color: #93c5fd; } .jl .s { color: #86efac; } .jl .n { color: #fdba74; } .jl .b { color: #f0abfc; }
 
   main { display: flex; min-height: 0; }
   .view { flex: 1; overflow: auto; min-width: 0; }
@@ -66,6 +88,10 @@
   .st.ok { color: var(--ok); } .st.redir { color: var(--redir); } .st.warn { color: var(--warn); } .st.err { color: var(--err); } .st.pend { color: var(--pend); }
   .url { font: 12.5px var(--mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .url i { color: var(--faint); font-style: normal; margin-left: 8px; }
+  .url .scr { color: var(--accent2); opacity: .75; }
+  .sc-eps { display: flex; flex-wrap: wrap; gap: 4px; }
+  .sc-eps span { font: 11px var(--mono); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; color: var(--dim); }
+  .sc-eps b { color: var(--text); font-weight: 600; margin-left: 4px; }
   .badges { display: flex; gap: 4px; }
   .bd { font: 600 10px var(--mono); letter-spacing: .03em; padding: 1px 6px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
   .bd.err { color: var(--err); border-color: #f8717155; } .bd.warn { color: var(--warn); border-color: #fbbf2455; } .bd.dup { color: var(--dup); border-color: #c084fc55; } .bd.burst { color: var(--burst); border-color: #fb923c55; } .bd.pend { color: var(--pend); border-color: #94a3b844; }
@@ -163,6 +189,7 @@
 <nav>
   <button class="tab on" data-view="requests">Requests</button>
   <button class="tab" data-view="endpoints">Endpoints</button>
+  <button class="tab" data-view="screens">Screens</button>
   <button class="tab" data-view="graph">Graph</button>
   <button class="tab" data-view="issues">Issues</button>
   <div class="tools" id="tools">
@@ -170,6 +197,7 @@
     <span id="chips"></span>
   </div>
 </nav>
+<div class="hostbar" id="hosts"></div>
 <main>
   <section class="view" id="view"></section>
   <aside id="detail" hidden></aside>
@@ -180,7 +208,7 @@ import { analyze, parseUrl, RULES } from '/analyze.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const S = { reqs: new Map(), apps: [], view: 'requests', filter: 'all', q: '', endpoint: null, sel: null, tab: 'response', paused: false, held: [], live: false };
+const S = { reqs: new Map(), apps: [], view: 'requests', filter: 'all', q: '', endpoint: null, sel: null, tab: 'response', paused: false, held: [], live: false, pool: [], jsonLevel: 'all', hidden: new Set(JSON.parse(localStorage.getItem('netlens.hiddenHosts') || '[]')) };
 let A = analyze([]);
 let stale = true, queued = false, detailKey = '';
 
@@ -219,9 +247,11 @@ function connectWs() {
   };
 }
 function apply(msg) {
-  if (msg.type === 'init') { S.reqs = new Map(msg.data.requests.map((r) => [r.id, r])); S.apps = msg.data.apps; S.sel = null; }
+  const ok = (r) => typeof r?.url === 'string';
+  if (msg.type === 'init') { S.reqs = new Map(msg.data.requests.filter(ok).map((r) => [r.id, r])); S.apps = msg.data.apps; S.sel = null; }
   if (msg.type === 'apps') S.apps = msg.data;
   if (msg.type === 'upsert') {
+    if (!ok(msg.data)) return;
     const isNew = !S.reqs.has(msg.data.id);
     S.reqs.set(msg.data.id, msg.data);
     if (S.view === 'graph') particle(msg.data, isNew);
@@ -233,11 +263,13 @@ function apply(msg) {
 // ---------- render ----------
 function render() {
   queued = false;
-  if (stale) { A = analyze(S.reqs.values()); stale = false; }
+  if (stale) { S.pool = [...S.reqs.values()].filter((r) => !S.hidden.has(parseUrl(r.url).host)); A = analyze(S.pool); stale = false; }
+  renderHosts();
   renderHeader();
   document.querySelectorAll('nav .tab').forEach((t) => t.classList.toggle('on', t.dataset.view === S.view));
-  $('#tools').style.visibility = S.view === 'requests' ? 'visible' : 'hidden';
-  ({ requests: renderList, endpoints: renderEndpoints, graph: renderGraph, issues: renderIssues })[S.view]();
+  $('#tools').style.visibility = S.view === 'requests' || S.view === 'endpoints' ? 'visible' : 'hidden';
+  $('#chips').style.display = S.view === 'requests' ? '' : 'none';
+  ({ requests: renderList, endpoints: renderEndpoints, screens: renderScreens, graph: renderGraph, issues: renderIssues })[S.view]();
   renderDetail();
 }
 
@@ -255,9 +287,19 @@ function renderHeader() {
   document.querySelector('[data-view=endpoints]').innerHTML = `Endpoints <span style="color:var(--faint)">${s.endpoints || ''}</span>`;
 }
 
+function renderHosts() {
+  const counts = {};
+  for (const r of S.reqs.values()) { const h = parseUrl(r.url).host; counts[h] = (counts[h] || 0) + 1; }
+  const hosts = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  $('#hosts').style.display = hosts.length ? '' : 'none';
+  $('#hosts').innerHTML = '<b>Hosts</b>' + hosts.map((h) => `<button class="host ${S.hidden.has(h) ? 'off' : ''}" data-host-toggle="${esc(h)}" title="Click: show/hide · ⌥/Alt-click: show only this host">${esc(h)}<i>${counts[h]}</i></button>`).join('')
+    + (S.hidden.size ? `<button class="host only" data-host-all>Show all</button>` : '');
+}
+function setHidden(set) { S.hidden = set; localStorage.setItem('netlens.hiddenHosts', JSON.stringify([...set])); S.endpoint = null; stale = true; $('#view').innerHTML = ''; }
+
 function renderSpark() {
   const now = Math.floor(Date.now() / 1000), b = new Array(60).fill(0), e = new Array(60).fill(0);
-  for (const r of S.reqs.values()) {
+  for (const r of S.pool) {
     const i = 59 - (now - Math.floor(r.start / 1000));
     if (i >= 0 && i < 60) { b[i]++; if (r.error || r.status >= 400) e[i]++; }
   }
@@ -269,9 +311,10 @@ setInterval(renderSpark, 1000);
 const FILTERS = [['all', 'All'], ['errors', 'Errors'], ['slow', 'Slow'], ['duplicate', 'Duplicates'], ['burst', 'N+1'], ['pending', 'Pending']];
 function visible() {
   const q = S.q.toLowerCase();
-  return [...S.reqs.values()].filter((r) => {
+  return S.pool.filter((r) => {
     const f = A.flags.get(r.id) || [];
     if (S.endpoint && r.endpoint !== S.endpoint) return false;
+    if (S.screen && (r.screen || '(unknown)') !== S.screen) return false;
     if (S.filter === 'errors' && !f.some((x) => x.endsWith('error'))) return false;
     if (S.filter === 'slow' && !f.some((x) => x.includes('slow'))) return false;
     if (['duplicate', 'burst', 'pending'].includes(S.filter) && !f.includes(S.filter)) return false;
@@ -281,8 +324,9 @@ function visible() {
 
 function renderList() {
   $('#chips').innerHTML = FILTERS.map(([k, l]) => `<button class="chip ${S.filter === k ? 'on' : ''}" data-filter="${k}">${l}</button>`).join(' ')
-    + (S.endpoint ? ` <button class="chip ep on" data-clear-ep title="Clear endpoint filter">${esc(S.endpoint)} ✕</button>` : '');
-  if (!S.reqs.size) return emptyState();
+    + (S.endpoint ? ` <button class="chip ep on" data-clear-ep title="Clear endpoint filter">${esc(S.endpoint)} ✕</button>` : '')
+    + (S.screen ? ` <button class="chip ep on" data-clear-screen title="Clear screen filter">screen: ${esc(S.screen)} ✕</button>` : '');
+  if (!S.pool.length) return emptyState();
   const rows = visible();
   const shown = rows.slice(0, 600); // shortcut: renders the newest 600 rows, add virtual scrolling if you need more
   const max = Math.max(1, ...shown.map((r) => r.duration || 0));
@@ -292,7 +336,7 @@ function renderList() {
     return `<div class="row sev-${sevOf(r.id)} ${S.sel === r.id ? 'sel' : ''}" data-id="${esc(r.id)}">
       <span class="m ${mCls(r.method)}">${esc(r.method)}</span>
       <span class="st ${stCls(r)}">${r.error ? (/abort|cancel/i.test(r.error) ? 'CXL' : 'ERR') : r.status ?? '<span class="pend-dot"></span>'}</span>
-      <span class="url">${esc(path)}${query ? `<span style="color:var(--dim)">${esc(query)}</span>` : ''}<i>${esc(host)}</i></span>
+      <span class="url">${esc(path)}${query ? `<span style="color:var(--dim)">${esc(query)}</span>` : ''}<i>${esc(host)}</i>${r.screen ? `<i class="scr">⧉ ${esc(r.screen)}</i>` : ''}</span>
       <span class="badges">${flags.map((f) => `<span class="bd ${FLAG[f][1]}">${FLAG[f][0]}</span>`).join('')}</span>
       <span class="dur">${r.duration != null ? `<span class="bar" style="width:${(r.duration / max) * 60}%"></span>` : ''}${fmtMs(r.duration)}</span>
       <span class="size">${fmtSize(r.size)}</span>
@@ -301,6 +345,7 @@ function renderList() {
 }
 
 function emptyState() {
+  if (S.reqs.size) return ($('#view').innerHTML = `<div class="empty"><div><h2>All hosts are hidden</h2>Turn one back on in the Hosts bar above.</div></div>`);
   $('#view').innerHTML = `<div class="empty"><div><div class="orb"></div><h2>Listening for requests…</h2>
     <div>Add this to your app entry, then use the app.</div>
     <pre>import { connect } from 'netlens-devtools';
@@ -311,7 +356,7 @@ if (__DEV__) connect({ host: '<span style="color:var(--accent2)">${esc(location.
 function renderEndpoints() {
   if (!A.endpoints.length) return emptyState();
   $('#view').innerHTML = `<table class="eps"><thead><tr><th>Endpoint</th><th>Host</th><th class="num">Calls</th><th class="num">Errors</th><th class="num">Dups</th><th class="num">Slow</th><th class="num">Avg</th><th class="num">p95</th><th>Error rate</th></tr></thead><tbody>
-    ${A.endpoints.map((e) => `<tr data-ep="${esc(e.key)}">
+    ${A.endpoints.filter((e) => !S.q || e.key.toLowerCase().includes(S.q.toLowerCase())).map((e) => `<tr data-ep="${esc(e.key)}">
       <td><span class="dot ${e.health}"></span><span class="m ${mCls(e.method)}">${esc(e.method)}</span>${esc(e.path)}</td>
       <td style="color:var(--dim)">${esc(e.host)}</td>
       <td class="num">${e.count}</td>
@@ -320,6 +365,21 @@ function renderEndpoints() {
       <td class="num" style="color:${e.slow ? 'var(--warn)' : 'var(--faint)'}">${e.slow}</td>
       <td class="num">${fmtMs(e.avg)}</td><td class="num">${fmtMs(e.p95)}</td>
       <td><div class="hbar"><i style="width:${(e.errors / e.count) * 100}%"></i></div></td></tr>`).join('')}
+    </tbody></table>`;
+}
+
+function renderScreens() {
+  if (!A.screens.length) return emptyState();
+  const hint = A.screens.length === 1 && A.screens[0].screen === '(unknown)'
+    ? `<div class="warnbox pend" style="margin:14px 18px">No screen names yet. Call <code>setScreen(name)</code> from netlens-devtools when the route changes (see README).</div>` : '';
+  $('#view').innerHTML = hint + `<table class="eps"><thead><tr><th>Screen</th><th class="num">Requests</th><th class="num">Errors</th><th class="num">Dups</th><th class="num">Slow</th><th>Endpoints it calls</th></tr></thead><tbody>
+    ${A.screens.map((x) => `<tr data-screen="${esc(x.screen)}">
+      <td><span class="dot ${x.errors ? 'bad' : x.dups || x.slow ? 'warn' : 'ok'}"></span>${esc(x.screen)}</td>
+      <td class="num">${x.count}</td>
+      <td class="num" style="color:${x.errors ? 'var(--err)' : 'var(--faint)'}">${x.errors}</td>
+      <td class="num" style="color:${x.dups ? 'var(--dup)' : 'var(--faint)'}">${x.dups}</td>
+      <td class="num" style="color:${x.slow ? 'var(--warn)' : 'var(--faint)'}">${x.slow}</td>
+      <td><div class="sc-eps">${Object.entries(x.endpoints).sort((a, b) => b[1] - a[1]).map(([ep, n]) => `<span>${esc(ep.replace(/^(\S+) [^/]+/, '$1 '))}<b>${n}</b></span>`).join('')}</div></td></tr>`).join('')}
     </tbody></table>`;
 }
 
@@ -341,7 +401,7 @@ function renderGraph() {
     box = $('#graph');
   }
   if (!A.endpoints.length) return emptyState();
-  const reqs = [...S.reqs.values()];
+  const reqs = S.pool;
   const apps = [...new Set(reqs.map((r) => r.app))];
   const hosts = [...new Set(A.endpoints.map((e) => e.host))].sort();
   const eps = [...A.endpoints].sort((a, b) => hosts.indexOf(a.host) - hosts.indexOf(b.host) || a.path.localeCompare(b.path));
@@ -409,9 +469,26 @@ function particle(r, isNew) {
 // ---------- detail ----------
 const hl = (json) => esc(json).replace(/(&quot;(?:\\.|[^\\])*?&quot;)(\s*:)?|\b(true|false|null)\b|-?\b\d+(?:\.\d+)?(?:e[+-]?\d+)?\b/gi,
   (m, s, colon, kw) => s ? `<span class="${colon ? 'k' : 's'}">${s}</span>${colon || ''}` : kw ? `<span class="b">${m}</span>` : `<span class="n">${m}</span>`);
+// JSON as a <details> tree: each object/array folds; the level bar opens everything above a depth
+function tree(v, depth = 0, key) {
+  const k = key !== undefined ? `<span class="k">${esc(JSON.stringify(key))}</span>: ` : '';
+  if (v && typeof v === 'object') {
+    const arr = Array.isArray(v), ents = arr ? v.map((x) => [undefined, x]) : Object.entries(v);
+    const [o, c] = arr ? ['[', ']'] : ['{', '}'];
+    if (!ents.length) return `<div class="jl">${k}${o}${c}</div>`;
+    const open = S.jsonLevel === 'all' || depth < S.jsonLevel;
+    return `<details class="jt" data-d="${depth}" ${open ? 'open' : ''}><summary>${k}${o}<span class="jc">${ents.length} ${arr ? 'items' : 'keys'}</span><span class="jclose">${c}</span></summary>${ents.map(([kk, x]) => tree(x, depth + 1, kk)).join('')}<div class="jl">${c}</div></details>`;
+  }
+  const cls = typeof v === 'string' ? 's' : typeof v === 'number' ? 'n' : 'b';
+  return `<div class="jl">${k}<span class="${cls}">${esc(JSON.stringify(v))}</span></div>`;
+}
 function body(b) {
   if (b == null || b === '') return '<span class="empty-body">No body</span>';
-  try { return `<pre>${hl(JSON.stringify(JSON.parse(b), null, 2))}</pre>`; } catch { return `<pre>${esc(b)}</pre>`; }
+  let json;
+  try { json = JSON.parse(b); } catch { return `<pre>${esc(b)}</pre>`; }
+  if (!json || typeof json !== 'object') return `<pre>${hl(JSON.stringify(json, null, 2))}</pre>`;
+  const lv = [[1, '1'], [2, '2'], [3, '3'], ['all', 'All']];
+  return `<div class="jbar">Expand to level <button data-lvl="0" class="${S.jsonLevel === 0 ? 'on' : ''}">Collapse</button>${lv.map(([v, l]) => `<button data-lvl="${v}" class="${S.jsonLevel === v ? 'on' : ''}">${l}</button>`).join('')}</div><div class="jroot">${tree(json)}</div>`;
 }
 const hdrTable = (h) => Object.keys(h || {}).length ? `<table class="hdrs">${Object.entries(h).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : '<p class="empty-body">None</p>';
 const sh = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -423,7 +500,7 @@ function renderDetail() {
   const aside = $('#detail');
   aside.hidden = !r || S.view !== 'requests';
   if (aside.hidden) return (detailKey = '');
-  const key = `${r.id}|${r.duration}|${S.tab}|${(A.flags.get(r.id) || []).join()}`;
+  const key = `${r.id}|${r.duration}|${S.tab}|${S.jsonLevel}|${(A.flags.get(r.id) || []).join()}`;
   if (key === detailKey) return;
   detailKey = key;
   const flags = A.flags.get(r.id) || [];
@@ -442,8 +519,8 @@ function renderDetail() {
       <div><small>Waiting (TTFB)</small><span>${fmtMs(r.ttfb)}</span></div>
       <div><small>Size</small><span>${fmtSize(r.size)}</span></div>
       <div><small>Started</small><span>${fmtTime(r.start)}</span></div>
-      <div><small>Via</small><span>${esc(r.kind)}</span></div>
-      <div><small>App</small><span>${esc(r.app)}</span></div></div>
+      <div><small>Screen</small><span>${esc(r.screen || '—')}</span></div>
+      <div><small>App · via</small><span>${esc(r.app)} · ${esc(r.kind)}</span></div></div>
     ${r.duration ? `<div class="timing" title="blue: waiting for server · green: download"><div class="w" style="width:${(t / r.duration) * 100}%"></div><div class="d" style="flex:1"></div></div>` : ''}
     <div class="dtabs">${Object.entries(tabs).map(([k, l]) => `<button class="tab ${S.tab === k ? 'on' : ''}" data-dtab="${k}">${l}</button>`).join('')}</div>
     <div class="dbody">${content}</div>
@@ -456,10 +533,20 @@ const goEndpoint = (ep) => { S.endpoint = ep; S.filter = 'all'; S.view = 'reques
 // pointerdown, not click: rows are re-rendered under live traffic and a click would be lost between down and up
 document.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
-  const t = e.target.closest('[data-view],[data-filter],[data-clear-ep],[data-id],[data-ep],[data-host],[data-close],[data-dtab],[data-copy]');
+  const t = e.target.closest('[data-screen],[data-clear-screen],[data-host-toggle],[data-host-all],[data-lvl],[data-view],[data-filter],[data-clear-ep],[data-id],[data-ep],[data-host],[data-close],[data-dtab],[data-copy]');
   if (!t) return;
   const d = t.dataset;
-  if (d.view) { S.view = d.view; $('#view').innerHTML = ''; }
+  if (d.hostToggle) {
+    const h = d.hostToggle;
+    const all = [...new Set([...S.reqs.values()].map((r) => parseUrl(r.url).host))];
+    if (e.altKey) setHidden(new Set(all.filter((x) => x !== h)));
+    else { const n = new Set(S.hidden); n.has(h) ? n.delete(h) : n.add(h); setHidden(n); }
+  }
+  else if ('hostAll' in d) setHidden(new Set());
+  else if (d.screen) { S.screen = d.screen; S.endpoint = null; S.filter = 'all'; S.view = 'requests'; $('#view').innerHTML = ''; }
+  else if ('clearScreen' in d) S.screen = null;
+  else if (d.lvl) S.jsonLevel = d.lvl === 'all' ? 'all' : Number(d.lvl);
+  else if (d.view) { S.view = d.view; $('#view').innerHTML = ''; }
   else if (d.filter) { S.filter = d.filter; S.view = 'requests'; if (d.filter === 'all' && t.classList.contains('stat')) S.endpoint = null; }
   else if ('clearEp' in d) S.endpoint = null;
   else if (d.id) { S.sel = S.sel === d.id ? null : d.id; S.tab = 'response'; }

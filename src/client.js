@@ -3,6 +3,12 @@
 
 const g = globalThis;
 let started = false;
+let screen;
+
+/** Tags every request started from now on with this screen/route name (e.g. from expo-router's segments). */
+export function setScreen(name) {
+  screen = name == null ? undefined : String(name);
+}
 
 /**
  * @param {{ host?: string, port?: number, name?: string, maxBodySize?: number, ignore?: (string|RegExp)[] }} [opts]
@@ -70,7 +76,7 @@ export function connect(opts = {}) {
       const id = newId();
       const t0 = Date.now();
       let ttfb, fail;
-      send({ type: 'req', data: { id, kind: 'xhr', method: m.method, url: m.url, reqHeaders: m.headers, reqBody: clip(bodyText(body)), start: t0 } });
+      send({ type: 'req', data: { id, kind: 'xhr', method: m.method, url: m.url, reqHeaders: m.headers, reqBody: clip(bodyText(body)), start: t0, screen } });
       this.addEventListener('readystatechange', () => { if (this.readyState === 2 && ttfb == null) ttfb = Date.now() - t0; });
       this.addEventListener('error', () => (fail = 'Network error'));
       this.addEventListener('timeout', () => (fail = 'Timeout'));
@@ -99,7 +105,7 @@ export function connect(opts = {}) {
       const t0 = Date.now();
       const method = String(init.method || (isReq && input.method) || 'GET').toUpperCase();
       const reqHeaders = headersObj(init.headers || (isReq && input.headers));
-      send({ type: 'req', data: { id, kind: 'fetch', method, url, reqHeaders, reqBody: clip(bodyText(init.body)), start: t0 } });
+      send({ type: 'req', data: { id, kind: 'fetch', method, url, reqHeaders, reqBody: clip(bodyText(init.body)), start: t0, screen } });
       try {
         const res = await oFetch.call(this, input, init);
         const ttfb = Date.now() - t0;
@@ -188,4 +194,4 @@ function sizeOf(h, body) {
   return Number.isFinite(n) && n > 0 ? n : typeof body === 'string' ? body.length : undefined;
 }
 
-export default { connect };
+export default { connect, setScreen };
