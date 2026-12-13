@@ -1,6 +1,6 @@
 {
   "name": "netlens-devtools",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Live network inspector for React Native, Expo, web and Node: duplicates, N+1 bursts, slow and failing requests, in a browser UI with a live graph.",
   "homepage": "https://github.com/hoscahmet/netlens#readme",
   "repository": {

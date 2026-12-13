@@ -11,7 +11,7 @@ Live network inspector for **React Native, Expo, web and Node**. It captures eve
 - **Endpoints** view: calls, errors, duplicates, avg and p95 per endpoint (`/users/42` and `/users/43` group as `/users/:id`)
 - **Screens** view: which screen triggered which requests, with errors, duplicates and slow calls per screen (see [Screen tracking](#screen-tracking))
 - **Hosts** bar: hide third-party hosts (Google, analytics) with one click, or Alt-click to see only one; remembered between sessions
-- **Graph** view: app → host → endpoint, colored by health, with a dot flying out for each request and back for each response
+- **Graph** view: app → screen → endpoint (or app → host → endpoint), colored by health; hover a screen to light up exactly what it calls; a dot flies out for each request and back for each response
 - **Claude / MCP**: let an AI assistant read the capture and find problems for you (see [Use with Claude](#use-with-claude-mcp))
 - Request / response bodies (collapsible JSON, expand by level), headers, timing, **Copy as cURL**
 - Keyboard: `/` search, `↑` `↓` move, `Esc` close

@@ -160,7 +160,13 @@
   .gn text { fill: var(--text); font: 12px var(--mono); }
   .gn .cnt { fill: var(--dim); font-size: 11px; }
   .gl { fill: var(--dim); font: 10.5px Inter, system-ui; text-transform: uppercase; letter-spacing: .1em; }
-  .ge { fill: none; stroke-linecap: round; opacity: .55; }
+  .ge { fill: none; stroke-linecap: round; opacity: .55; transition: opacity .15s; }
+  .gn { transition: opacity .15s; }
+  #gsvg.focus .ge { opacity: .06; } #gsvg.focus .ge.hi { opacity: .95; }
+  #gsvg.focus .gn { opacity: .3; } #gsvg.focus .gn.hi { opacity: 1; }
+  .gmode { display: inline-flex; border: 1px solid var(--line2); border-radius: 99px; overflow: hidden; margin-right: 4px; }
+  .gmode button { background: none; border: 0; color: var(--dim); font-size: 11.5px; padding: 1px 10px; }
+  .gmode button.on { background: #8b5cf633; color: var(--text); }
   .legend { position: absolute; right: 18px; top: 14px; display: flex; gap: 12px; font-size: 11.5px; color: var(--dim); background: var(--panel); border: 1px solid var(--line); padding: 6px 12px; border-radius: 99px; }
   .legend b { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
 
@@ -208,7 +214,7 @@ import { analyze, parseUrl, RULES } from '/analyze.js';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const S = { reqs: new Map(), apps: [], view: 'requests', filter: 'all', q: '', endpoint: null, sel: null, tab: 'response', paused: false, held: [], live: false, pool: [], jsonLevel: 'all', hidden: new Set(JSON.parse(localStorage.getItem('netlens.hiddenHosts') || '[]')) };
+const S = { reqs: new Map(), apps: [], view: 'requests', filter: 'all', q: '', endpoint: null, sel: null, tab: 'response', paused: false, held: [], live: false, pool: [], jsonLevel: 'all', gHover: null, gmode: localStorage.getItem('netlens.graphMode') || 'screen', hidden: new Set(JSON.parse(localStorage.getItem('netlens.hiddenHosts') || '[]')) };
 let A = analyze([]);
 let stale = true, queued = false, detailKey = '';
 
@@ -393,61 +399,96 @@ function renderIssues() {
 // ---------- graph: app → host → endpoint, with live particles ----------
 const HEALTH = { ok: '#34d399', warn: '#fbbf24', bad: '#f87171' };
 let G = { paths: {} };
+// Middle column: which screen fired the request (default) or which host it went to
+const midOf = (r) => (S.gmode === 'host' ? parseUrl(r.url).host : r.screen || '(no screen)');
+const healthOf = (rs) => {
+  const f = rs.flatMap((r) => A.flags.get(r.id) || []);
+  return f.some((x) => x.endsWith('error')) ? 'bad' : f.some((x) => x === 'duplicate' || x === 'burst' || x.includes('slow')) ? 'warn' : 'ok';
+};
 function renderGraph() {
   let box = $('#graph');
   if (!box) {
-    $('#view').innerHTML = `<div id="graph"><div class="legend"><span><b style="background:#8b5cf6"></b>request</span><span><b style="background:#34d399"></b>ok</span><span><b style="background:#fbbf24"></b>warning</span><span><b style="background:#f87171"></b>error</span></div>
+    $('#view').innerHTML = `<div id="graph"><div class="legend"><span class="gmode"><button data-gmode="screen">Screens</button><button data-gmode="host">Hosts</button></span><span><b style="background:#8b5cf6"></b>request</span><span><b style="background:#34d399"></b>ok</span><span><b style="background:#fbbf24"></b>warning</span><span><b style="background:#f87171"></b>error</span></div>
       <svg id="gsvg"><g id="gstatic"></g><g id="gpart"></g></svg></div>`;
     box = $('#graph');
   }
+  document.querySelectorAll('[data-gmode]').forEach((b) => b.classList.toggle('on', b.dataset.gmode === S.gmode));
   if (!A.endpoints.length) return emptyState();
   const reqs = S.pool;
-  const apps = [...new Set(reqs.map((r) => r.app))];
-  const hosts = [...new Set(A.endpoints.map((e) => e.host))].sort();
-  const eps = [...A.endpoints].sort((a, b) => hosts.indexOf(a.host) - hosts.indexOf(b.host) || a.path.localeCompare(b.path));
-  const W = Math.max(900, box.clientWidth), H = Math.max(360, Math.max(apps.length, hosts.length, eps.length) * 44 + 80);
+  const group = (keyOf) => { const m = new Map(); for (const r of reqs) { const k = keyOf(r); m.has(k) ? m.get(k).push(r) : m.set(k, [r]); } return m; };
+  const byApp = group((r) => r.app), byMid = group(midOf);
+  const byAppMid = group((r) => JSON.stringify([r.app, midOf(r)])), byMidEp = group((r) => JSON.stringify([midOf(r), r.endpoint]));
+  const apps = [...byApp.keys()];
+  const mids = [...byMid.keys()].sort((a, b) => byMid.get(b).length - byMid.get(a).length);
+  // Each endpoint sits next to the screens/hosts that call it (weighted mean of their rows): fewer crossing lines
+  const rank = (e) => { let w = 0, t = 0; for (const [k, rs] of byMidEp) { const [m, ep] = JSON.parse(k); if (ep === e.key) { w += rs.length; t += rs.length * mids.indexOf(m); } } return w ? t / w : 0; };
+  const eps = A.endpoints.map((e) => [e, rank(e)]).sort((a, b) => a[1] - b[1] || a[0].path.localeCompare(b[0].path)).map(([e]) => e);
+  const W = Math.max(900, box.clientWidth), H = Math.max(360, Math.max(apps.length, mids.length, eps.length) * 44 + 80);
   const col = (n, i) => 60 + ((H - 80) / n) * (i + 0.5);
-  const X = { app: [30, 190], host: [W * 0.30, W * 0.30 + 200], ep: [W * 0.58, W - 30] };
-  const pos = {};
-  apps.forEach((a, i) => (pos[`a:${a}`] = col(apps.length, i)));
-  hosts.forEach((h, i) => (pos[`h:${h}`] = col(hosts.length, i)));
-  eps.forEach((e, i) => (pos[`e:${e.key}`] = col(eps.length, i)));
+  const X = { app: [30, 190], mid: [W * 0.27, W * 0.27 + 220], ep: [W * 0.56, W - 30] };
+  const y = {};
+  apps.forEach((a, i) => (y[`a:${a}`] = col(apps.length, i)));
+  mids.forEach((m, i) => (y[`m:${m}`] = col(mids.length, i)));
+  eps.forEach((e, i) => (y[`e:${e.key}`] = col(eps.length, i)));
   const curve = (x1, y1, x2, y2) => { const m = (x1 + x2) / 2; return `M${x1},${y1} C${m},${y1} ${m},${y2} ${x2},${y2}`; };
-  const hostStat = Object.fromEntries(hosts.map((h) => { const es = eps.filter((e) => e.host === h); return [h, { count: es.reduce((a, e) => a + e.count, 0), health: es.some((e) => e.health === 'bad') ? 'bad' : es.some((e) => e.health === 'warn') ? 'warn' : 'ok' }]; }));
-  const appHost = {};
-  for (const r of reqs) { const k = `${r.app}|${parseUrl(r.url).host}`; appHost[k] = (appHost[k] || 0) + 1; }
+  const edge = (d, rs, from, to) => `<path class="ge" d="${d}" data-k="${esc(JSON.stringify([from, to]))}" stroke="${HEALTH[healthOf(rs)]}" stroke-width="${1 + Math.log2(rs.length + 1)}"><title>${rs.length} request${rs.length > 1 ? 's' : ''}</title></path>`;
   G.paths = {};
   let edges = '';
-  for (const [k, n] of Object.entries(appHost)) {
-    const [a, h] = k.split('|');
-    const d = curve(X.app[1], pos[`a:${a}`], X.host[0], pos[`h:${h}`]);
-    G.paths[k] = d;
-    edges += `<path class="ge" d="${d}" stroke="${HEALTH[hostStat[h]?.health || 'ok']}" stroke-width="${1 + Math.log2(n + 1)}"/>`;
+  for (const [k, rs] of byAppMid) {
+    const [a, m] = JSON.parse(k);
+    edges += edge((G.paths[k] = curve(X.app[1], y[`a:${a}`], X.mid[0], y[`m:${m}`])), rs, `a:${a}`, `m:${m}`);
   }
-  for (const e of eps) {
-    const d = curve(X.host[1], pos[`h:${e.host}`], X.ep[0], pos[`e:${e.key}`]);
-    G.paths[e.key] = d;
-    edges += `<path class="ge" d="${d}" stroke="${HEALTH[e.health]}" stroke-width="${1 + Math.log2(e.count + 1)}"/>`;
+  for (const [k, rs] of byMidEp) {
+    const [m, ep] = JSON.parse(k);
+    if (y[`e:${ep}`] == null) continue;
+    edges += edge((G.paths[k] = curve(X.mid[1], y[`m:${m}`], X.ep[0], y[`e:${ep}`])), rs, `m:${m}`, `e:${ep}`);
   }
-  const node = (x1, x2, y, label, sub, health, attr) => `<g class="gn" ${attr}><title>${esc(label)}</title>
-    <rect x="${x1}" y="${y - 15}" width="${x2 - x1}" height="30" rx="8" stroke="${HEALTH[health]}"/>
-    <text x="${x1 + 10}" y="${y + 4}">${esc(label.length > (x2 - x1) / 7.6 ? label.slice(0, (x2 - x1) / 7.6 - 1) + '…' : label)}</text>
-    <text class="cnt" x="${x2 - 8}" y="${y + 4}" text-anchor="end">${sub}</text></g>`;
-  let nodes = `<text class="gl" x="${X.app[0]}" y="30">App</text><text class="gl" x="${X.host[0]}" y="30">Host</text><text class="gl" x="${X.ep[0]}" y="30">Endpoint</text>`;
-  apps.forEach((a) => (nodes += node(X.app[0], X.app[1], pos[`a:${a}`], a, reqs.filter((r) => r.app === a).length, 'ok', '')));
-  hosts.forEach((h) => (nodes += node(X.host[0], X.host[1], pos[`h:${h}`], h, hostStat[h].count, hostStat[h].health, `data-host="${esc(h)}"`)));
-  eps.forEach((e) => (nodes += node(X.ep[0], X.ep[1], pos[`e:${e.key}`], `${e.method} ${e.path}`, `${e.count}×${e.avg != null ? ' · ' + fmtMs(e.avg) : ''}`, e.health, `data-ep="${esc(e.key)}"`)));
+  const node = (id, x1, x2, yy, label, sub, health, attr, title = label) => `<g class="gn" data-n="${esc(id)}" ${attr}><title>${esc(title)}</title>
+    <rect x="${x1}" y="${yy - 15}" width="${x2 - x1}" height="30" rx="8" stroke="${HEALTH[health]}"/>
+    <text x="${x1 + 10}" y="${yy + 4}">${esc(label.length > (x2 - x1) / 7.6 ? label.slice(0, (x2 - x1) / 7.6 - 1) + '…' : label)}</text>
+    <text class="cnt" x="${x2 - 8}" y="${yy + 4}" text-anchor="end">${sub}</text></g>`;
+  const midLabel = S.gmode === 'host' ? 'Host' : 'Screen';
+  let nodes = `<text class="gl" x="${X.app[0]}" y="30">App</text><text class="gl" x="${X.mid[0]}" y="30">${midLabel}</text><text class="gl" x="${X.ep[0]}" y="30">Endpoint</text>`;
+  apps.forEach((a) => (nodes += node(`a:${a}`, X.app[0], X.app[1], y[`a:${a}`], a, byApp.get(a).length, 'ok', '')));
+  mids.forEach((m) => {
+    const rs = byMid.get(m);
+    const attr = S.gmode === 'host' ? `data-host="${esc(m)}"` : `data-screen="${esc(m === '(no screen)' ? '(unknown)' : m)}"`;
+    nodes += node(`m:${m}`, X.mid[0], X.mid[1], y[`m:${m}`], m, rs.length, healthOf(rs), attr, `${midLabel} ${m}: ${rs.length} requests. Hover to see what it calls, click to list them.`);
+  });
+  eps.forEach((e) => (nodes += node(`e:${e.key}`, X.ep[0], X.ep[1], y[`e:${e.key}`], `${e.method} ${e.path}`, `${e.count}×${e.avg != null ? ' · ' + fmtMs(e.avg) : ''}`, e.health, `data-ep="${esc(e.key)}"`, e.key)));
   const svg = $('#gsvg');
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   svg.style.height = `${H}px`;
   $('#gstatic').innerHTML = edges + nodes;
+  focusGraph();
 }
+
+// Hovering a node lights up the lines touching it and the nodes at their other ends; the rest fades
+function focusGraph() {
+  const svg = $('#gsvg');
+  if (!svg) return;
+  svg.classList.toggle('focus', !!S.gHover);
+  if (!S.gHover) return;
+  const linked = new Set([S.gHover]);
+  svg.querySelectorAll('.ge').forEach((p) => {
+    const ends = JSON.parse(p.dataset.k);
+    const hit = ends.includes(S.gHover);
+    p.classList.toggle('hi', hit);
+    if (hit) ends.forEach((n) => linked.add(n));
+  });
+  svg.querySelectorAll('.gn').forEach((g) => g.classList.toggle('hi', linked.has(g.dataset.n)));
+}
+document.addEventListener('pointerover', (e) => {
+  const n = e.target.closest?.('#gsvg .gn')?.dataset.n || null;
+  if (n !== S.gHover) { S.gHover = n; focusGraph(); }
+});
 
 function particle(r, isNew) {
   if (!$('#gpart')) return;
   requestAnimationFrame(() => {
     const ep = r.endpoint || A.endpoints.find((e) => e.ids.includes(r.id))?.key;
-    const p1 = G.paths[`${r.app}|${parseUrl(r.url).host}`], p2 = G.paths[ep];
+    const m = midOf(r);
+    const p1 = G.paths[JSON.stringify([r.app, m])], p2 = G.paths[JSON.stringify([m, ep])];
     if (!p1 || !p2) return;
     const back = !isNew && r.duration != null;
     if (!isNew && !back) return;
@@ -456,12 +497,12 @@ function particle(r, isNew) {
     const c = document.createElementNS(ns, 'circle');
     c.setAttribute('r', '4.5'); c.setAttribute('fill', color);
     c.setAttribute('style', `filter: drop-shadow(0 0 6px ${color})`);
-    const m = document.createElementNS(ns, 'animateMotion');
-    m.setAttribute('path', `${p1} ${p2}`); m.setAttribute('dur', '0.9s'); m.setAttribute('begin', 'indefinite'); m.setAttribute('fill', 'freeze');
-    if (back) { m.setAttribute('keyPoints', '1;0'); m.setAttribute('keyTimes', '0;1'); m.setAttribute('calcMode', 'linear'); }
-    c.appendChild(m);
+    const mo = document.createElementNS(ns, 'animateMotion');
+    mo.setAttribute('path', `${p1} ${p2}`); mo.setAttribute('dur', '0.9s'); mo.setAttribute('begin', 'indefinite'); mo.setAttribute('fill', 'freeze');
+    if (back) { mo.setAttribute('keyPoints', '1;0'); mo.setAttribute('keyTimes', '0;1'); mo.setAttribute('calcMode', 'linear'); }
+    c.appendChild(mo);
     $('#gpart').appendChild(c);
-    m.beginElement();
+    mo.beginElement();
     setTimeout(() => c.remove(), 950);
   });
 }
@@ -533,10 +574,11 @@ const goEndpoint = (ep) => { S.endpoint = ep; S.filter = 'all'; S.view = 'reques
 // pointerdown, not click: rows are re-rendered under live traffic and a click would be lost between down and up
 document.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
-  const t = e.target.closest('[data-screen],[data-clear-screen],[data-host-toggle],[data-host-all],[data-lvl],[data-view],[data-filter],[data-clear-ep],[data-id],[data-ep],[data-host],[data-close],[data-dtab],[data-copy]');
+  const t = e.target.closest('[data-gmode],[data-screen],[data-clear-screen],[data-host-toggle],[data-host-all],[data-lvl],[data-view],[data-filter],[data-clear-ep],[data-id],[data-ep],[data-host],[data-close],[data-dtab],[data-copy]');
   if (!t) return;
   const d = t.dataset;
-  if (d.hostToggle) {
+  if (d.gmode) { S.gmode = d.gmode; localStorage.setItem('netlens.graphMode', d.gmode); }
+  else if (d.hostToggle) {
     const h = d.hostToggle;
     const all = [...new Set([...S.reqs.values()].map((r) => parseUrl(r.url).host))];
     if (e.altKey) setHidden(new Set(all.filter((x) => x !== h)));
