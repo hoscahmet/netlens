@@ -1,0 +1,25 @@
+{
+  "name": "netlens-devtools",
+  "version": "0.1.0",
+  "description": "Live network inspector for React Native, Expo, web and Node: duplicates, N+1 bursts, slow and failing requests, in a browser UI with a live graph.",
+  "type": "module",
+  "main": "src/client.js",
+  "react-native": "src/client.js",
+  "types": "index.d.ts",
+  "exports": {
+    ".": { "types": "./index.d.ts", "default": "./src/client.js" },
+    "./analyze": "./src/analyze.js",
+    "./package.json": "./package.json"
+  },
+  "bin": { "netlens": "bin/netlens.js" },
+  "files": ["bin", "src", "ui", "index.d.ts"],
+  "scripts": {
+    "start": "node bin/netlens.js",
+    "demo": "node example/demo.js",
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": ["react-native", "expo", "network", "inspector", "devtools", "debugger", "fetch", "xhr", "duplicate-requests", "n+1"],
+  "license": "MIT",
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
