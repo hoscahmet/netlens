@@ -38,3 +38,8 @@ test('canceled requests are not errors', () => {
   assert.deepEqual(flags.get('b'), ['error']);
   assert.equal(stats.errors, 1);
 });
+
+test('records without a url are skipped, not a crash', () => {
+  const { stats } = analyze([r('a', 0), { id: 'orphan', status: 200, duration: 5 }]);
+  assert.equal(stats.total, 1);
+});

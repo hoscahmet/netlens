@@ -28,7 +28,7 @@ export const pattern = (path) => path.split('/').map((s) => (ID_SEG.test(s) ? ':
  * flags per request id: error | aborted | client-error | server-error | slow | very-slow | duplicate | burst | large | insecure | pending
  */
 export function analyze(requests, rules = RULES) {
-  const list = [...requests].sort((a, b) => a.start - b.start);
+  const list = [...requests].filter((r) => typeof r.url === 'string').sort((a, b) => a.start - b.start);
   const flags = new Map();
   const add = (r, f) => (flags.get(r.id) || flags.set(r.id, []).get(r.id)).push(f);
   const lastSame = new Map();

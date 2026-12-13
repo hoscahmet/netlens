@@ -1,5 +1,7 @@
 # netlens
 
+[![npm](https://img.shields.io/npm/v/netlens-devtools)](https://www.npmjs.com/package/netlens-devtools) [![GitHub](https://img.shields.io/badge/GitHub-hoscahmet%2Fnetlens-181717?logo=github)](https://github.com/hoscahmet/netlens)
+
 Live network inspector for **React Native, Expo, web and Node**. It captures every `fetch` / `XMLHttpRequest` your app makes and streams it to a browser UI that flags the problems for you:
 
 - **Duplicates**: the same method + URL + body sent again within 2 s (double `useEffect`, re-render, missing cache)
@@ -79,9 +81,13 @@ npm run demo   # in this repo: a fake API with duplicates, N+1, slow and failing
 
 ## Limits
 
-- Requests made with `expo/fetch` or native modules (Firebase SDK, image loading) do not go through JS `fetch`/XHR and are not captured.
+- Only the global `fetch` and `XMLHttpRequest` are captured. A `fetch` imported directly (`import { fetch } from 'expo/fetch'`) and native SDKs (Crashlytics, native Firebase, image loading) are not. The Firebase JS SDK is captured.
 - Binary response bodies are shown as their content type only.
 - Use only in development: bodies and headers (including auth tokens) are sent to the netlens server in plain text.
+
+## Contributing
+
+Issues and pull requests are welcome at [github.com/hoscahmet/netlens](https://github.com/hoscahmet/netlens).
 
 ## License
 

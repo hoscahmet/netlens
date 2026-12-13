@@ -41,6 +41,9 @@ new WebSocketServer({ server }).on('error', () => {}).on('connection', (ws, req)
       try { msg = JSON.parse(raw); } catch { return; }
       if ((msg.type !== 'req' && msg.type !== 'res') || typeof msg.data?.id !== 'string') return;
       const id = `${apps.get(ws)}:${msg.data.id}`;
+      // A response whose request went to an earlier server run (app reconnected mid-flight) has no url: drop it
+      if (msg.type === 'res' && !requests.has(id)) return;
+      if (msg.type === 'req' && typeof msg.data.url !== 'string') return;
       const r = Object.assign(requests.get(id) || { app: apps.get(ws) }, msg.data, { id });
       requests.set(id, r);
       if (requests.size > MAX) requests.delete(requests.keys().next().value);
